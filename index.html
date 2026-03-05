@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>히라가나 드롭 게임 (아행-사행)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@700&display=swap');
+        
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #0f172a;
+            font-family: 'Noto Sans JP', sans-serif;
+            color: white;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        .falling-char {
+            position: absolute;
+            font-size: 3rem;
+            font-weight: bold;
+            user-select: none;
+            text-shadow: 0 0 10px rgba(99, 102, 241, 0.8);
+            transition: transform 0.1s linear;
+        }
+
+        #input-area {
+            position: absolute;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1rem;
+            z-index: 100;
+        }
+
+        #stats {
+            position: absolute;
+            top: 1rem;
+            left: 1rem;
+            font-size: 1.2rem;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <!-- 통계 표시 -->
+        <div id="stats" class="bg-slate-800/50 p-4 rounded-xl border border-slate-700 backdrop-blur-sm">
+            <div>점수: <span id="score" class="text-indigo-400 font-bold">0</span></div>
+            <div>생명: <span id="lives" class="text-red-400 font-bold">5</span></div>
+        </div>
+
+        <!-- 글자들 위치 -->
+        <div id="char-layer"></div>
+
+        <!-- 입력 영역 -->
+        <div id="input-area">
+            <div id="feedback" class="h-6 text-sm font-medium"></div>
+            <input type="text" id="game-input" 
+                   class="w-64 px-6 py-3 bg-slate-900 border-2 border-indigo-500 rounded-full text-center text-xl focus:outline-none focus:ring-4 focus:ring-indigo-500/20 transition-all"
+                   placeholder="발음을 입력하세요" autofocus autocomplete="off">
+            <p class="text-slate-400 text-xs text-center mt-2">아행(あ)~사행(さ) 범위 내에서 출제됩니다.</p>
+        </div>
+    </div>
+
+    <script>
+        // 아행, 카행, 사행 데이터
+        const hiraganaData = [
+            { jp: 'あ', ro: 'a' }, { jp: 'い', ro: 'i' }, { jp: 'う', ro: 'u' }, { jp: 'え', ro: 'e' }, { jp: 'お', ro: 'o' },
+            { jp: 'か', ro: 'ka' }, { jp: 'き', ro: 'ki' }, { jp: 'く', ro: 'ku' }, { jp: 'け', ro: 'ke' }, { jp: 'こ', ro: 'ko' },
+            { jp: 'さ', ro: 'sa' }, { jp: 'し', ro: 'shi' }, { jp: 'す', ro: 'su' }, { jp: 'せ', ro: 'se' }, { jp: 'そ', ro: 'so' }
+        ];
+
+        let score = 0;
+        let lives = 5;
+        let activeChars = [];
+        let gameSpeed = 1.5; // 하강 속도
+        let spawnRate = 2000; // 글자 생성 간격 (ms)
+        let gameActive = true;
+
+        const charLayer = document.getElementById('char-layer');
+        const gameInput = document.getElementById('game-input');
+        const scoreEl = document.getElementById('score');
+        const livesEl = document.getElementById('lives');
+        const feedback = document.getElementById('feedback');
+
+        function createCharacter() {
+            if (!gameActive) return;
+
+            const randomData = hiraganaData[Math.floor(Math.random() * hiraganaData.length)];
+            const charObj = {
+                id: Date.now(),
+                element: document.createElement('div'),
+                romaji: randomData.ro,
+                y: -50,
+                x: Math.random() * (window.innerWidth - 100) + 50,
+                speed: Math.random() * 0.5 + gameSpeed
+            };
+
+            charObj.element.className = 'falling-char text-indigo-400';
+            charObj.element.textContent = randomData.jp;
+            charObj.element.style.left = `${charObj.x}px`;
+            
+            charLayer.appendChild(charObj.element);
+            activeChars.push(charObj);
+
+            // 점수가 오를수록 점점 빨라짐
+            const nextSpawn = Math.max(800, spawnRate - (score * 10));
+            setTimeout(createCharacter, nextSpawn);
+        }
+
+        function updateGame() {
+            if (!gameActive) return;
+
+            for (let i = activeChars.length - 1; i >= 0; i--) {
+                const char = activeChars[i];
+                char.y += char.speed;
+                char.element.style.top = `${char.y}px`;
+
+                // 바닥에 닿았을 때
+                if (char.y > window.innerHeight - 150) {
+                    lives--;
+                    livesEl.textContent = lives;
+                    removeChar(i);
+                    showFeedback("놓쳤습니다! -1", "text-red-400");
+
+                    if (lives <= 0) endGame();
+                }
+            }
+            requestAnimationFrame(updateGame);
+        }
+
+        function removeChar(index) {
+            const char = activeChars[index];
+            char.element.remove();
+            activeChars.splice(index, 1);
+        }
+
+        function showFeedback(text, colorClass) {
+            feedback.textContent = text;
+            feedback.className = `h-6 text-sm font-medium ${colorClass}`;
+            setTimeout(() => {
+                if (feedback.textContent === text) feedback.textContent = "";
+            }, 1000);
+        }
+
+        gameInput.addEventListener('input', (e) => {
+            const val = e.target.value.toLowerCase().trim();
+            
+            for (let i = 0; i < activeChars.length; i++) {
+                if (activeChars[i].romaji === val) {
+                    score += 10;
+                    scoreEl.textContent = score;
+                    showFeedback("Perfect! +10", "text-green-400");
+                    removeChar(i);
+                    gameInput.value = "";
+                    
+                    // 속도 서서히 증가
+                    gameSpeed += 0.02;
+                    break;
+                }
+            }
+        });
+
+        function endGame() {
+            gameActive = false;
+            alert(`게임 오버! 당신의 점수: ${score}`);
+            location.reload(); // 간단히 재시작
+        }
+
+        // 창 크기 조절 시 글자 소멸 방지
+        window.addEventListener('resize', () => {
+            activeChars.forEach(char => {
+                if (char.x > window.innerWidth - 50) char.x = window.innerWidth - 50;
+                char.element.style.left = `${char.x}px`;
+            });
+        });
+
+        // 게임 시작
+        window.onload = () => {
+            createCharacter();
+            updateGame();
+            gameInput.focus();
+        };
+    </script>
+</body>
+</html>
